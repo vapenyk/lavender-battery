@@ -12,10 +12,15 @@ BAT = os.getenv("BAT", "/battery")
 CHG = os.getenv("CHG", "/charger")
 EXTCON = os.getenv("EXTCON", "/extcon")
 CONF = os.getenv("CONF", "/data/config.json")
+STATE = os.path.join(
+    os.path.dirname(CONF), "state.json"
+)
 PASSWORD = os.getenv("PASSWORD", "")
 cfg = {"low": 50, "high": 70, "max_temp": 45, "mode": "limit"}
 lock = threading.Lock()
 charging = False
+overheated = False
+TEMP_HYSTERESIS = 3
 error, seen = "", {}
 
 
@@ -73,11 +78,18 @@ def save_config(path, data):
 
 
 def choose_mode(cap, temp, usb_connected):
-    global charging
+    global charging, overheated
+
+    previous_charging = charging
+
     if cap <= cfg["low"]:
         charging = True
     elif cap >= cfg["high"]:
         charging = False
+
+    if charging != previous_charging:
+        save_config(STATE, {"charging": charging})
+        log(f"charging cycle: {charging}")
 
     if cfg["mode"] == "full":
         mode = "auto"
@@ -91,10 +103,15 @@ def choose_mode(cap, temp, usb_connected):
         else:
             mode = "inhibit-charge"
 
-    hot = temp >= cfg["max_temp"]
-    if hot:
+    if temp >= cfg["max_temp"]:
+        overheated = True
+    elif temp <= cfg["max_temp"] - TEMP_HYSTERESIS:
+        overheated = False
+
+    if overheated or not usb_connected:
         mode = "inhibit-charge"
-    return mode, hot
+
+    return mode, overheated
 
 
 def tick():
@@ -103,10 +120,18 @@ def tick():
         try:
             cap = int(read(BAT, "capacity"))
             temp = int(read(BAT, "temp")) / 10
-            usb_connected = read_extcon_usb()
+            try:
+                usb_connected = read_extcon_usb()
+            except (OSError, ValueError):
+                if read_behaviour() != "inhibit-charge":
+                    apply("inhibit-charge")
+                raise
             mode, hot = choose_mode(cap, temp, usb_connected)
-            apply(mode)
             actual = read_behaviour()
+
+            if actual != mode:
+                apply(mode)
+                actual = read_behaviour()
             charger_online = read(CHG, "online") == "1"
             bat_status = read(BAT, "status")
             report(
@@ -173,7 +198,7 @@ def status():
         "charger_online": charger_online,
         "usb_connected": usb_connected,
         "behaviour": behaviour,
-        "hot": temp >= cfg["max_temp"],
+        "hot": overheated,
     }
 
 
@@ -240,8 +265,12 @@ def loop():
 
 def stop(*_):
     with lock:
-        apply("auto")
-    log("stopped, charging set to auto")
+        try:
+            apply("inhibit-charge")
+            log("stopped, charging inhibited")
+        except OSError as e:
+            log(f"shutdown error: {e}")
+
     sys.exit(0)
 
 
@@ -252,6 +281,17 @@ if __name__ == "__main__":
         with open(CONF) as f:
             loaded = json.load(f)
             cfg.update({k: loaded[k] for k in cfg if k in loaded})
+    if os.path.exists(STATE):
+        try:
+            with open(STATE) as f:
+                charging = json.load(f).get(
+                    "charging", False
+                ) is True
+
+            log(f"restored charging cycle: {charging}")
+
+        except (OSError, ValueError, AttributeError) as e:
+            log(f"state restore error: {e}")
     log(f"started: {cfg}")
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)

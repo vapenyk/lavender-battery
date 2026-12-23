@@ -1,0 +1,517 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width,initial-scale=1" />
+        <title>lavender battery</title>
+        <script>
+            const mq = matchMedia("(prefers-color-scheme: dark)"),
+                th = () =>
+                    document.documentElement.classList.toggle(
+                        "dark",
+                        mq.matches,
+                    );
+            th();
+            mq.onchange = th;
+        </script>
+        <link
+            rel="stylesheet"
+            href="https://cdn.jsdelivr.net/npm/basecoat-css@1.4.5/dist/basecoat-luma.cdn.min.css"
+        />
+        <script
+            defer
+            src="https://cdn.jsdelivr.net/npm/basecoat-css@1.4.5/dist/js/basecoat.min.js"
+        ></script>
+        <script
+            defer
+            src="https://cdn.jsdelivr.net/npm/basecoat-css@1.4.5/dist/js/toast.min.js"
+        ></script>
+        <style>
+            body {
+                margin: 0;
+                background: var(--background);
+                color: var(--foreground);
+            }
+            main,
+            #alerts {
+                display: grid;
+                gap: 1rem;
+                align-content: start;
+            }
+            main {
+                max-width: 56rem;
+                margin: auto;
+                padding: 1rem;
+                grid-template-columns: minmax(0, 1fr);
+            }
+            .wide {
+                grid-column: 1/-1;
+            }
+            .row {
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                gap: 0.75rem;
+            }
+            .stack {
+                display: grid;
+                gap: 1rem;
+            }
+            .big {
+                font-size: 4.5rem;
+                line-height: 1;
+                font-variant-numeric: tabular-nums;
+            }
+            .stats {
+                display: grid;
+                grid-template-columns: repeat(3, 1fr);
+                gap: 0.75rem 0.5rem;
+                text-align: center;
+                margin: 0;
+            }
+            .stats dd {
+                margin: 0;
+                font-weight: 600;
+            }
+            .muted {
+                color: var(--muted-foreground);
+                font-size: 0.875rem;
+            }
+            .stats > :first-child::before,
+            #modes > :first-child::before {
+                left: 0;
+                right: auto;
+                --tw-translate-x: 0;
+                translate: 0 var(--tw-translate-y, 0);
+            }
+            .stats > :last-child::before,
+            #modes > :last-child::before {
+                left: auto;
+                right: 0;
+                --tw-translate-x: 0;
+                translate: 0 var(--tw-translate-y, 0);
+            }
+            #f input {
+                width: 6rem;
+            }
+            #modes {
+                display: flex;
+                width: 100%;
+            }
+            #modes .btn {
+                flex: 1;
+            }
+            #alerts:empty {
+                display: none;
+            }
+            @media (min-width: 48rem) {
+                main {
+                    grid-template-columns: 1fr 1fr;
+                    padding-top: 3rem;
+                }
+            }
+        </style>
+    </head>
+    <body>
+        <main>
+            <div class="row wide">
+                <h1>lavender battery</h1>
+                <span class="badge" data-variant="outline" id="conn"
+                    >Connecting</span
+                >
+            </div>
+            <div id="alerts" class="wide" aria-live="polite"></div>
+
+            <div class="card">
+                <header>
+                    <div class="row">
+                        <h2>Battery</h2>
+                        <span class="badge" data-variant="outline" id="beh"
+                            >–</span
+                        >
+                    </div>
+                    <p id="state">Waiting for data</p>
+                </header>
+                <section class="stack">
+                    <div class="big" id="cap">–</div>
+                    <div
+                        class="progress"
+                        role="progressbar"
+                        aria-label="Charge"
+                        id="bar"
+                    >
+                        <span style="width: 0"></span>
+                    </div>
+                    <dl class="stats">
+                        <div
+                            data-tooltip="Negative means the battery is draining"
+                        >
+                            <dt class="muted">Current</dt>
+                            <dd id="cur">–</dd>
+                        </div>
+                        <div data-tooltip="Battery terminal voltage">
+                            <dt class="muted">Voltage</dt>
+                            <dd id="volt">–</dd>
+                        </div>
+                        <div
+                            data-tooltip="Negative means the battery is supplying power"
+                        >
+                            <dt class="muted">Power</dt>
+                            <dd id="pow">–</dd>
+                        </div>
+                        <div id="tt" data-tooltip="Charging stops when too hot">
+                            <dt class="muted">Temperature</dt>
+                            <dd id="temp">–</dd>
+                        </div>
+                        <div
+                            data-tooltip="Independent USB detection from extcon-usb"
+                        >
+                            <dt class="muted">External USB</dt>
+                            <dd id="usb">–</dd>
+                        </div>
+                        <div
+                            data-tooltip="Power availability reported by pm660-charger"
+                        >
+                            <dt class="muted">Charger</dt>
+                            <dd id="chg">–</dd>
+                        </div>
+                    </dl>
+                    <div
+                        class="button-group"
+                        role="group"
+                        aria-label="Charging mode"
+                        id="modes"
+                    >
+                        <button
+                            type="button"
+                            class="btn"
+                            data-variant="outline"
+                            data-m="limit"
+                            data-tooltip="Charges between your two limits"
+                        >
+                            Limit
+                        </button>
+                        <button
+                            type="button"
+                            class="btn"
+                            data-variant="outline"
+                            data-m="full"
+                            data-tooltip="Ignores the limits"
+                        >
+                            To 100%
+                        </button>
+                        <button
+                            type="button"
+                            class="btn"
+                            data-variant="outline"
+                            data-m="hold"
+                            data-tooltip="Never charges, runs on USB"
+                        >
+                            Hold
+                        </button>
+                    </div>
+                    <p class="muted" id="hint"></p>
+                </section>
+            </div>
+
+            <div class="card">
+                <header>
+                    <h2>Limits</h2>
+                    <p>Saved on the phone</p>
+                </header>
+                <section>
+                    <form id="f" class="stack" novalidate>
+                        <div class="row">
+                            <label class="label" for="low"
+                                >Start charging at, %</label
+                            ><input
+                                class="input"
+                                type="number"
+                                id="low"
+                                name="low"
+                                min="20"
+                                max="99"
+                                required
+                            />
+                        </div>
+                        <div class="row">
+                            <label class="label" for="high"
+                                >Stop charging at, %</label
+                            ><input
+                                class="input"
+                                type="number"
+                                id="high"
+                                name="high"
+                                min="21"
+                                max="100"
+                                required
+                            />
+                        </div>
+                        <div class="row">
+                            <label class="label" for="max_temp"
+                                >Stop if hotter than, °C</label
+                            ><input
+                                class="input"
+                                type="number"
+                                id="max_temp"
+                                name="max_temp"
+                                min="30"
+                                max="50"
+                                required
+                            />
+                        </div>
+                        <p
+                            id="err"
+                            role="alert"
+                            style="color: var(--destructive); margin: 0"
+                        ></p>
+                        <div class="row">
+                            <button
+                                type="button"
+                                class="btn"
+                                data-variant="ghost"
+                                id="reset"
+                            >
+                                Discard</button
+                            ><button class="btn" id="save">Save limits</button>
+                        </div>
+                    </form>
+                </section>
+            </div>
+        </main>
+
+        <dialog class="dialog" id="confirm" aria-labelledby="ct">
+            <div>
+                <header>
+                    <h2 id="ct">Charge to 100%?</h2>
+                    <p>The limit stays off until you choose Limit again.</p>
+                </header>
+                <footer>
+                    <button
+                        class="btn"
+                        data-variant="outline"
+                        onclick="confirm_.close()"
+                    >
+                        Cancel</button
+                    ><button class="btn" id="yes">Charge to 100%</button>
+                </footer>
+            </div>
+        </dialog>
+        <ol id="toaster" class="toaster"></ol>
+
+        <script>
+            const $ = (id) => document.getElementById(id),
+                confirm_ = $("confirm"),
+                form = $("f"),
+                keys = ["low", "high", "max_temp"];
+            const hints = {
+                limit: "Holds between your limits. Force-discharges above the stop limit.",
+                full: "Charges fully, the limits are ignored.",
+                hold: "Never charges, runs on USB.",
+            };
+            let last = null,
+                dirty = false,
+                busy = false,
+                shown = "";
+            const notify = (category, title, description) =>
+                $("toaster").toast?.({ category, title, description });
+
+            function alerts(list) {
+                const key = JSON.stringify(list);
+                if (key === shown) return;
+                shown = key;
+                $("alerts").replaceChildren(
+                    ...list.map(([title, text, bad]) => {
+                        const a = document.createElement("div"),
+                            h = document.createElement("h2"),
+                            s = document.createElement("section");
+                        a.className = "alert";
+                        if (bad) a.dataset.variant = "destructive";
+                        h.textContent = title;
+                        s.textContent = text;
+                        a.append(h, s);
+                        return a;
+                    }),
+                );
+            }
+            function fill() {
+                for (const k of keys) {
+                    form[k].value = last[k];
+                    form[k].removeAttribute("aria-invalid");
+                }
+                dirty = false;
+                $("err").textContent = "";
+            }
+            function show(s) {
+                last = s;
+                $("conn").textContent = "Online";
+                $("conn").dataset.variant = "secondary";
+                $("cap").textContent = s.capacity + "%";
+                $("bar").firstElementChild.style.width = s.capacity + "%";
+                $("bar").setAttribute("aria-valuenow", s.capacity);
+                $("state").textContent = s.status;
+                $("beh").textContent = s.behaviour || "–";
+                $("cur").textContent = s.current + " mA";
+                $("volt").textContent = s.voltage.toFixed(3) + " V";
+                $("pow").textContent = s.power.toFixed(3) + " W";
+                $("temp").textContent = s.temp + " °C";
+                $("usb").textContent =
+                    s.usb_connected === null
+                        ? "Unknown"
+                        : s.usb_connected
+                          ? "Connected"
+                          : "Unplugged";
+                $("chg").textContent = s.charger_online ? "Online" : "Offline";
+                $("hint").textContent = hints[s.mode];
+                $("tt").dataset.tooltip = `Charging stops at ${s.max_temp} °C`;
+                for (const b of $("modes").children) {
+                    const on = b.dataset.m === s.mode;
+                    b.setAttribute("aria-pressed", on);
+                    b.dataset.variant = on ? "primary" : "outline";
+                }
+                if (!dirty) fill();
+                const w = [];
+                if (s.error) w.push(["Cannot control charging", s.error, true]);
+                if (s.hot || s.temp >= s.max_temp)
+                    w.push([
+                        "Battery is hot",
+                        "Charging is stopped until it cools down.",
+                        true,
+                    ]);
+                if (s.usb_connected === false)
+                    w.push([
+                        "No external power",
+                        "The phone is running on its battery.",
+                        s.capacity <= 20,
+                    ]);
+                else if (
+                    s.usb_connected &&
+                    !s.charger_online &&
+                    s.behaviour !== "force-discharge"
+                )
+                    w.push([
+                        "Charger offline",
+                        "USB is connected, but pm660-charger reports no input power.",
+                        false,
+                    ]);
+                else if (
+                    s.usb_connected &&
+                    s.charger_online &&
+                    s.current < -100 &&
+                    s.behaviour !== "force-discharge"
+                )
+                    w.push([
+                        "Battery is draining on USB",
+                        "Try a stronger charger.",
+                    ]);
+                if (s.mode === "limit" && s.capacity > s.high)
+                    w.push([
+                        "Above the limit",
+                        s.behaviour === "force-discharge"
+                            ? `Force-discharging down to ${s.high}%.`
+                            : "Waiting for the level to drop to the limit.",
+                    ]);
+                alerts(w);
+            }
+            async function api(body) {
+                const r = await fetch("/api", {
+                    signal: AbortSignal.timeout(4000),
+                    ...(body && {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify(body),
+                    }),
+                });
+                if (!r.ok)
+                    throw new Error(
+                        r.status === 401
+                            ? "Wrong password, reload the page"
+                            : "Server answered " + r.status,
+                    );
+                return r.json();
+            }
+            async function poll() {
+                if (busy) return;
+                try {
+                    const s = await api();
+                    if (!busy) show(s);
+                } catch (e) {
+                    $("conn").textContent = "Offline";
+                    $("conn").dataset.variant = "destructive";
+                    alerts([
+                        [
+                            "Cannot reach the server",
+                            (last ? "The numbers below are old. " : "") +
+                                e.message,
+                            true,
+                        ],
+                    ]);
+                }
+            }
+            async function send(body, done) {
+                busy = true;
+                for (const b of document.querySelectorAll("#modes .btn,#save"))
+                    b.disabled = true;
+                try {
+                    const s = await api(body);
+                    if (body.low) dirty = false;
+                    show(s);
+                    notify("success", done);
+                } catch (e) {
+                    notify("error", "Not saved", e.message);
+                } finally {
+                    busy = false;
+                    for (const b of document.querySelectorAll(
+                        "#modes .btn,#save",
+                    ))
+                        b.disabled = false;
+                }
+            }
+            $("modes").onclick = (e) => {
+                const m = e.target.dataset.m;
+                if (!m || m === last?.mode) return;
+                if (m === "full") confirm_.showModal();
+                else
+                    send(
+                        { mode: m },
+                        m === "hold" ? "Charging on hold" : "Limit is on",
+                    );
+            };
+            $("yes").onclick = () => {
+                confirm_.close();
+                send({ mode: "full" }, "Charging to 100%");
+            };
+            form.oninput = (e) => {
+                dirty = true;
+                $("err").textContent = "";
+                e.target.removeAttribute("aria-invalid");
+            };
+            $("reset").onclick = () => {
+                if (last) fill();
+            };
+            form.onsubmit = (e) => {
+                e.preventDefault();
+                const v = Object.fromEntries(
+                    keys.map((k) => [k, +form[k].value]),
+                );
+                let bad = keys.find((k) => !form[k].checkValidity()),
+                    text =
+                        bad &&
+                        `Enter a number from ${form[bad].min} to ${form[bad].max}`;
+                if (!bad && v.low >= v.high) {
+                    bad = "low";
+                    text = "Start must be lower than stop";
+                }
+                if (bad) {
+                    form[bad].setAttribute("aria-invalid", "true");
+                    form[bad].focus();
+                    $("err").textContent = text;
+                    return;
+                }
+                send(v, "Limits saved");
+            };
+            poll();
+            setInterval(poll, 5000);
+        </script>
+    </body>
+</html>

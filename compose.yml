@@ -1,0 +1,25 @@
+services:
+  charge:
+    build: .
+    container_name: charge
+    restart: unless-stopped
+    ports:
+      - "8787:8080"
+    environment:
+      PASSWORD: ${PASSWORD:?set PASSWORD in .env}
+      BAT: /battery
+      CHG: /charger
+      EXTCON: /extcon
+    volumes:
+      - /sys/class/power_supply/qcom-battery:/battery:ro
+      - /sys/class/power_supply/pm660-charger:/charger
+      - /sys/class/extcon/extcon0:/extcon:ro
+      - ./data:/data
+      - /etc/localtime:/etc/localtime:ro
+      - ./app.py:/app/app.py:ro
+      - ./index.html:/app/index.html:ro
+    logging:
+      driver: json-file
+      options:
+        max-size: "1m"
+        max-file: "3"

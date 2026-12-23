@@ -1,0 +1,5 @@
+# Optional override for building locally from the current source tree.
+services:
+  charge:
+    image: lavender-battery:local
+    build: .
